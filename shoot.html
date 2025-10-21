@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Operius Clone - Fullscreen Power-Up Edition</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: radial-gradient(circle at center, #000010, #00001a);
+      color: #fff;
+      font-family: monospace;
+    }
+
+    #gameCanvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      background: radial-gradient(circle at center, #000010, #000000);
+    }
+
+    #game-info {
+      position: absolute;
+      top: 15px;
+      width: 100%;
+      text-align: center;
+      font-size: 1.5em;
+      color: #00ff00;
+      user-select: none;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+  <div id="game-info">Press SPACE to Start</div>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const infoDisplay = document.getElementById("game-info");
+
+    // Resize to full screen
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener("resize", resizeCanvas);
+    resizeCanvas();
+
+    let GAME_WIDTH = canvas.width;
+    let GAME_HEIGHT = canvas.height;
+    let gameRunning = false;
+    let score = 0;
+    let bulletCount = 1; // default 1 bullet
+    let powerActive = false;
+
+    // --- Player ---
+    const player = {
+      x: GAME_WIDTH / 2,
+      y: GAME_HEIGHT - 80,
+      width: 30,
+      height: 30,
+      speed: 8,
+      color: "#00ffff",
+      draw() {
+        ctx.fillStyle = this.color;
+        ctx.beginPath();
+        ctx.moveTo(this.x, this.y - this.height / 2);
+        ctx.lineTo(this.x - this.width / 2, this.y + this.height / 2);
+        ctx.lineTo(this.x + this.width / 2, this.y + this.height / 2);
+        ctx.closePath();
+        ctx.fill();
+      },
+    };
+
+    // --- Bullet ---
+    let bullets = [];
+    class Bullet {
+      constructor(x, y) {
+        this.x = x;
+        this.y = y;
+        this.radius = 3;
+        this.speed = 10;
+        this.color = "lime";
+      }
+      update() {
+        this.y -= this.speed;
+      }
+      draw() {
+        ctx.fillStyle = this.color;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // --- Enemy ---
+    let enemies = [];
+    class Enemy {
+      constructor(x, y) {
+        this.x = x;
+        this.y = y;
+        this.radius = 15;
+        this.speed = 3;
+        this.color = "#ff004c";
+      }
+      update() {
+        this.y += this.speed;
+      }
+      draw() {
+        ctx.fillStyle = this.color;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // --- Power-Up ---
+    let powerUps = [];
+    class PowerUp {
+      constructor(x, y) {
+        this.x = x;
+        this.y = y;
+        this.radius = 10;
+        this.color = "#00ffea";
+        this.speed = 2;
+        this.type = Math.random() > 0.5 ? "double" : "triple"; // randomly choose
+      }
+      update() {
+        this.y += this.speed;
+      }
+      draw() {
+        ctx.fillStyle = this.color;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#fff";
+        ctx.font = "12px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(this.type === "double" ? "2x" : "3x", this.x, this.y + 4);
+      }
+    }
+
+    // --- Controls ---
+    const keys = {};
+    document.addEventListener("keydown", (e) => {
+      keys[e.code] = true;
+      if (e.code === "Space" && !gameRunning) startGame();
+    });
+    document.addEventListener("keyup", (e) => (keys[e.code] = false));
+
+    function handleInput() {
+      if (keys["ArrowLeft"] || keys["KeyA"])
+        player.x = Math.max(player.x - player.speed, player.width / 2);
+      if (keys["ArrowRight"] || keys["KeyD"])
+        player.x = Math.min(player.x + player.speed, GAME_WIDTH - player.width / 2);
+    }
+
+    // --- Spawn Enemies ---
+    function spawnEnemy() {
+      const x = Math.random() * (GAME_WIDTH - 40) + 20;
+      enemies.push(new Enemy(x, -20));
+    }
+
+    // --- Spawn PowerUps occasionally ---
+    function spawnPowerUp() {
+      if (Math.random() < 0.4) { // 40% chance
+        const x = Math.random() * (GAME_WIDTH - 40) + 20;
+        powerUps.push(new PowerUp(x, -10));
+      }
+    }
+
+    // --- Power-Up activation ---
+    function activatePowerUp(type) {
+      powerActive = true;
+      bulletCount = type === "double" ? 2 : 3;
+
+      // Revert back after 5 seconds
+      setTimeout(() => {
+        bulletCount = 1;
+        powerActive = false;
+      }, 5000);
+    }
+
+    // --- Game Update ---
+    function updateGame() {
+      handleInput();
+
+      // Update bullets
+      bullets.forEach((b, i) => {
+        b.update();
+        if (b.y < 0) bullets.splice(i, 1);
+      });
+
+      // Update enemies
+      enemies.forEach((en, i) => {
+        en.update();
+        if (en.y > GAME_HEIGHT) enemies.splice(i, 1);
+
+        bullets.forEach((b, j) => {
+          const dx = en.x - b.x;
+          const dy = en.y - b.y;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist < en.radius + b.radius) {
+            enemies.splice(i, 1);
+            bullets.splice(j, 1);
+            score++;
+          }
+        });
+      });
+
+      // Update powerups
+      powerUps.forEach((p, i) => {
+        p.update();
+        if (p.y > GAME_HEIGHT) powerUps.splice(i, 1);
+
+        // Collision with player
+        const dx = player.x - p.x;
+        const dy = player.y - p.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist < p.radius + player.width / 2) {
+          activatePowerUp(p.type);
+          powerUps.splice(i, 1);
+        }
+      });
+
+      // --- Draw ---
+      ctx.clearRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+      player.draw();
+      bullets.forEach((b) => b.draw());
+      enemies.forEach((en) => en.draw());
+      powerUps.forEach((p) => p.draw());
+
+      ctx.fillStyle = "#fff";
+      ctx.font = "20px monospace";
+      ctx.fillText(`SCORE: ${score}`, 20, 30);
+
+      if (powerActive) {
+        ctx.fillStyle = "#00ffea";
+        ctx.font = "18px monospace";
+        ctx.fillText(`POWER-UP: ${bulletCount}x BULLETS`, 20, 55);
+      }
+    }
+
+    function gameLoop() {
+      if (gameRunning) {
+        updateGame();
+        requestAnimationFrame(gameLoop);
+      }
+    }
+
+    // --- Shooting ---
+    let shootInterval;
+    function startShooting() {
+      shootInterval = setInterval(() => {
+        if (bulletCount === 1) {
+          bullets.push(new Bullet(player.x, player.y - player.height / 2));
+        } else if (bulletCount === 2) {
+          bullets.push(new Bullet(player.x - 10, player.y - player.height / 2));
+          bullets.push(new Bullet(player.x + 10, player.y - player.height / 2));
+        } else if (bulletCount === 3) {
+          bullets.push(new Bullet(player.x, player.y - player.height / 2));
+          bullets.push(new Bullet(player.x - 15, player.y - player.height / 2));
+          bullets.push(new Bullet(player.x + 15, player.y - player.height / 2));
+        }
+      }, 200);
+    }
+
+    // --- Start Game ---
+    function startGame() {
+      GAME_WIDTH = canvas.width;
+      GAME_HEIGHT = canvas.height;
+      score = 0;
+      bullets = [];
+      enemies = [];
+      powerUps = [];
+      bulletCount = 1;
+      player.x = GAME_WIDTH / 2;
+      player.y = GAME_HEIGHT - 80;
+      gameRunning = true;
+      infoDisplay.textContent = "Move with Arrows/WASD — Power-Ups Active!";
+
+      setInterval(spawnEnemy, 700);
+      setInterval(spawnPowerUp, 10000); // power-ups every 5s
+      startShooting();
+      gameLoop();
+    }
+  </script>
+</body>
+</html>
