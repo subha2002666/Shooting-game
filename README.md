@@ -15,12 +15,9 @@ Move your ship with arrow keys or WASD, collect power-ups, and shoot enemies!
 - JavaScript  
 - CSS3  
 
-🌐 **Play Online**
-You can host this game using **GitHub Pages**.  
+
 
 💡 **Fun Fact**
 Power-ups appear randomly, so keep moving and shoot enemies as fast as you can!  
 
-📸 **Screenshot**
-*(You can add an image here later using ![Alt Text](image.png))*
 
